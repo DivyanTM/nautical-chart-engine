@@ -17,6 +17,91 @@
 
 #define LEADER_SIZE 24
 
+static int read_exact(int fd, char *buffer, size_t size);
+static int read_raw_record(int fd, off_t offset, char **raw, size_t *raw_size);
+static void print_leader(const iso8211_leader *leader);
+static void print_directory(const iso8211_record *record);
+static void print_field_area(const iso8211_record *record);
+static void
+print_field_definition_table(const iso8211_field_definition_table *table);
+static int process_record(int fd, off_t offset, const char *label);
+
+int main(void) {
+  printf("ISO8211 PARSER\n");
+
+  int file_fd = open("../data/enc/IN43001A.000", O_RDONLY);
+
+  if (file_fd == -1) {
+    fprintf(stderr, "Failed to open file: %s\n", strerror(errno));
+    return EXIT_FAILURE;
+  }
+
+  /*
+   * Read DDR Leader to determine where the first DR begins.
+   */
+  char *ddr_raw = NULL;
+  size_t ddr_size = 0;
+
+  if (read_raw_record(file_fd, 0, &ddr_raw, &ddr_size) != 0) {
+    fprintf(stderr, "Failed to read DDR\n");
+    close(file_fd);
+    return EXIT_FAILURE;
+  }
+
+  iso8211_record ddr_record = {0};
+
+  if (iso8211_parse_record(ddr_raw, ddr_size, &ddr_record) != 0) {
+    fprintf(stderr, "Failed to parse DDR\n");
+    free(ddr_raw);
+    close(file_fd);
+    return EXIT_FAILURE;
+  }
+
+  off_t first_dr_offset = (off_t)ddr_record.leader.record_length;
+
+  printf("\nDDR record length: %u\n", ddr_record.leader.record_length);
+
+  printf("\n========== DDR ==========\n");
+
+  print_leader(&ddr_record.leader);
+  print_directory(&ddr_record);
+  print_field_area(&ddr_record);
+
+  iso8211_field_definition_table table = {0};
+
+  if (iso8211_parse_ddr(&ddr_record, &table) != 0) {
+    fprintf(stderr, "DDR parsing failed\n");
+
+    iso8211_free_ddr(&table);
+    iso8211_free_record(&ddr_record);
+
+    free(ddr_raw);
+    close(file_fd);
+
+    return EXIT_FAILURE;
+  }
+
+  print_field_definition_table(&table);
+
+  iso8211_free_ddr(&table);
+  iso8211_free_record(&ddr_record);
+  free(ddr_raw);
+
+  /*
+   * Parse the first Data Record.
+   */
+  if (process_record(file_fd, first_dr_offset, "FIRST DATA RECORD") != 0) {
+    close(file_fd);
+    return EXIT_FAILURE;
+  }
+
+  close(file_fd);
+
+  return EXIT_SUCCESS;
+}
+
+/* Function definitions */
+
 static int read_exact(int fd, char *buffer, size_t size) {
   size_t total_read = 0;
 
@@ -94,9 +179,6 @@ static int read_raw_record(int fd, off_t offset, char **raw, size_t *raw_size) {
     return -1;
   }
 
-  // printf("Last raw-record byte: 0x%02X\n",
-  // (unsigned char)buffer[record_size - 1]);
-
   *raw = buffer;
   *raw_size = record_size;
 
@@ -145,18 +227,10 @@ static void print_directory(const iso8211_record *record) {
   }
 }
 
+/* Print Field Area size only; raw hex dump removed. */
 static void print_field_area(const iso8211_record *record) {
   printf("\n--- FIELD AREA ---\n");
-  printf("Field area length: %zu bytes\n\n", record->field_area_length);
-
-  for (size_t i = 0; i < record->field_area_length; i++) {
-    printf("%02X ", record->field_area[i]);
-
-    if ((i + 1) % 16 == 0)
-      printf("\n");
-  }
-
-  printf("\n");
+  printf("Field area length: %zu bytes\n", record->field_area_length);
 }
 
 static void
@@ -171,6 +245,7 @@ print_field_definition_table(const iso8211_field_definition_table *table) {
     printf("Array Descriptor : %s\n", def->array_descriptor);
     printf("Format Controls  : %s\n", def->format_controls);
   }
+
   printf("\n");
 }
 
@@ -201,86 +276,4 @@ static int process_record(int fd, off_t offset, const char *label) {
   free(raw_record);
 
   return 0;
-}
-
-int main(void) {
-  printf("ISO8211 PARSER\n");
-
-  int file_fd = open("../data/enc/IN43001A.000", O_RDONLY);
-
-  if (file_fd == -1) {
-    fprintf(stderr, "Failed to open file: %s\n", strerror(errno));
-    return EXIT_FAILURE;
-  }
-
-  /*
-   * Read DDR Leader to determine where the first DR begins.
-   */
-  char *ddr_raw = NULL;
-  size_t ddr_size = 0;
-
-  if (read_raw_record(file_fd, 0, &ddr_raw, &ddr_size) != 0) {
-    fprintf(stderr, "Failed to read DDR\n");
-    close(file_fd);
-    return EXIT_FAILURE;
-  }
-
-  iso8211_record ddr_record = {0};
-
-  if (iso8211_parse_record(ddr_raw, ddr_size, &ddr_record) != 0) {
-    fprintf(stderr, "Failed to parse DDR\n");
-    free(ddr_raw);
-    close(file_fd);
-    return EXIT_FAILURE;
-  }
-
-  // printf("\nDDR boundary bytes:\n");
-  //
-  // for (size_t i = ddr_size - 8; i < ddr_size; i++) {
-  //   printf("%zu: 0x%02X\n", i, (unsigned char)ddr_raw[i]);
-  // }
-
-  off_t first_dr_offset = (off_t)ddr_record.leader.record_length;
-
-  printf("\nDDR record length: %u\n", ddr_record.leader.record_length);
-
-  // printf("First DR offset: %jd\n", (intmax_t)first_dr_offset);
-
-  printf("\n========== DDR ==========\n");
-
-  print_leader(&ddr_record.leader);
-  print_directory(&ddr_record);
-  print_field_area(&ddr_record);
-
-  iso8211_field_definition_table table = {0};
-
-  if (iso8211_parse_ddr(&ddr_record, &table) != 0) {
-    fprintf(stderr, "DDR parsing failed\n");
-
-    iso8211_free_ddr(&table);
-    iso8211_free_record(&ddr_record);
-
-    free(ddr_raw);
-    close(file_fd);
-
-    return EXIT_FAILURE;
-  }
-
-  print_field_definition_table(&table);
-
-  iso8211_free_ddr(&table);
-  iso8211_free_record(&ddr_record);
-  free(ddr_raw);
-
-  /*
-   * Parse the first Data Record.
-   */
-  if (process_record(file_fd, first_dr_offset, "FIRST DATA RECORD") != 0) {
-    close(file_fd);
-    return EXIT_FAILURE;
-  }
-
-  close(file_fd);
-
-  return EXIT_SUCCESS;
 }
