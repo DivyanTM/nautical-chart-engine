@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,9 +12,12 @@
 #include "domain/field_definition.h"
 #include "domain/leader.h"
 #include "domain/record.h"
+#include "domain/subfield_definition.h"
 #include "iso8211/ddr_parser.h"
 #include "iso8211/leader_parser.h"
 #include "iso8211/record_reader.h"
+
+#include "iso8211/sub_field_definition_parser.h"
 
 #define LEADER_SIZE 24
 
@@ -83,10 +87,6 @@ int main(void) {
 
   print_field_definition_table(&table);
 
-  iso8211_free_ddr(&table);
-  iso8211_free_record(&ddr_record);
-  free(ddr_raw);
-
   /*
    * Parse the first Data Record.
    */
@@ -94,6 +94,17 @@ int main(void) {
     close(file_fd);
     return EXIT_FAILURE;
   }
+
+  iso8211_subfield_definition *subfield_definitions = NULL;
+  size_t subfield_count = 0;
+
+  int sub_field_defintion_parse_status = iso8211_parse_subfield_definition(
+      &table.definitions[0], &subfield_definitions, &subfield_count);
+  printf("\nSubfield parsing status : %d\n", sub_field_defintion_parse_status);
+
+  iso8211_free_ddr(&table);
+  iso8211_free_record(&ddr_record);
+  free(ddr_raw);
 
   close(file_fd);
 
