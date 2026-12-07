@@ -1,4 +1,3 @@
-
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,80 +6,6 @@
 #include "domain/field_definition.h"
 #include "domain/subfield_definition.h"
 #include "iso8211/sub_field_definition_parser.h"
-
-#define MAX_TAGS 32
-
-int parse_array_descriptor(const char *array_descriptor, size_t *subfield_count,
-                           char *tags[], size_t max_tags,
-                           char **descriptor_storage) {
-  if (array_descriptor == NULL || subfield_count == NULL || tags == NULL ||
-      descriptor_storage == NULL || max_tags == 0) {
-    return -1;
-  }
-
-  *subfield_count = 0;
-  *descriptor_storage = NULL;
-
-  if (*array_descriptor == '\0') {
-    return -1;
-  }
-
-  // Allocate a mutable copy of the descriptor.
-  size_t length = strlen(array_descriptor);
-
-  char *descriptor_copy = malloc(length + 1);
-  if (descriptor_copy == NULL) {
-    return -1;
-  }
-
-  memcpy(descriptor_copy, array_descriptor, length + 1);
-
-  // Check the repeating indicator.
-  int repeating = (descriptor_copy[0] == '*');
-
-  char *descriptor = descriptor_copy;
-
-  if (repeating) {
-    descriptor++;
-
-    if (*descriptor == '\0') {
-      free(descriptor_copy);
-      return -1;
-    }
-  }
-
-  // Extract individual subfield names.
-  char *token = descriptor;
-
-  while (1) {
-    char *separator = strchr(token, '!');
-
-    if (separator != NULL) {
-      *separator = '\0';
-    }
-
-    if (*token == '\0' || *subfield_count >= max_tags - 1) {
-      *subfield_count = 0;
-      free(descriptor_copy);
-      return -1;
-    }
-
-    tags[(*subfield_count)++] = token;
-
-    if (separator == NULL) {
-      break;
-    }
-
-    token = separator + 1;
-  }
-
-  tags[*subfield_count] = NULL;
-
-  // Transfer ownership of the allocated descriptor copy.
-  *descriptor_storage = descriptor_copy;
-
-  return repeating;
-}
 
 int iso8211_parse_subfield_definition(
     const iso8211_field_definition *field_definition,
@@ -95,30 +20,68 @@ int iso8211_parse_subfield_definition(
   *subfield_definitions = NULL;
   *subfield_count = 0;
 
-  size_t count = 0;
+  const char *array_descriptor = field_definition->array_descriptor;
 
-  char *tags[MAX_TAGS] = {0};
-  char *descriptor_storage = NULL;
-
-  int repeating =
-      parse_array_descriptor(field_definition->array_descriptor, &count, tags,
-                             MAX_TAGS, &descriptor_storage);
-
-  if (repeating < 0) {
-    fprintf(stderr, "Failed to parse array descriptor\n");
+  if (array_descriptor == NULL || *array_descriptor == '\0') {
     return -1;
   }
 
-  printf("Repeating: %d, Count: %zu\n", repeating, count);
+  int isRepeating = (array_descriptor[0] == '*');
+  printf("Repeating : %d\n", isRepeating);
 
-  for (size_t i = 0; i < count; i++) {
-    printf("[%zu] %s\n", i, tags[i]);
+  size_t count = 1;
+  const char *descriptor = array_descriptor;
+
+  if (isRepeating) {
+    descriptor++;
   }
 
-  // Descriptor parsing completed.
-  // Format-control parsing will be implemented next.
+  if (*descriptor == '\0') {
+    return -1;
+  }
 
-  free(descriptor_storage);
+  for (size_t i = 0; descriptor[i] != '\0'; i++) {
+    if (descriptor[i] == '!') {
+      count++;
+    }
+  }
 
-  return 0;
+  printf("count : %zu\n", count);
+
+  iso8211_subfield_definition *definitions =
+      calloc(count, sizeof(iso8211_subfield_definition));
+
+  if (definitions == NULL) {
+    return -1;
+  }
+
+  const char *start = descriptor;
+
+  for (size_t i = 0; i < count; i++) {
+    const char *end = start;
+
+    while (*end != '\0' && *end != '!') {
+      end++;
+    }
+
+    size_t name_length = (size_t)(end - start);
+
+    definitions[i].name = malloc(name_length + 1);
+
+    if (definitions[i].name == NULL) {
+      // Cleanup will be handled next.
+      return -1;
+    }
+
+    memcpy(definitions[i].name, start, name_length);
+    definitions[i].name[name_length] = '\0';
+
+    start = (*end == '!') ? end + 1 : end;
+  }
+
+  for (size_t i = 0; i < count; i++) {
+    printf("Subfield [%zu]: %s\n", i, definitions[i].name);
+  }
+
+  return -1;
 }
