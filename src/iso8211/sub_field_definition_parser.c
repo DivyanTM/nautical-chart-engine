@@ -66,10 +66,22 @@ int iso8211_parse_subfield_definition(
 
     size_t name_length = (size_t)(end - start);
 
+    if (name_length == 0) {
+      for (size_t j = 0; j < i; j++) {
+        free(definitions[j].name);
+      }
+
+      free(definitions);
+      return -1;
+    }
+
     definitions[i].name = malloc(name_length + 1);
 
     if (definitions[i].name == NULL) {
-      // Cleanup will be handled next.
+      for (size_t j = 0; j < i; j++) {
+        free(definitions[j].name);
+      }
+      free(definitions);
       return -1;
     }
 
@@ -83,5 +95,8 @@ int iso8211_parse_subfield_definition(
     printf("Subfield [%zu]: %s\n", i, definitions[i].name);
   }
 
-  return -1;
+  *subfield_definitions = definitions;
+  *subfield_count = count;
+
+  return 0;
 }
