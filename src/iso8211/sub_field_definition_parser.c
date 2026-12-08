@@ -95,8 +95,92 @@ int iso8211_parse_subfield_definition(
     printf("Subfield [%zu]: %s\n", i, definitions[i].name);
   }
 
+  const char *format_controls = field_definition->format_controls;
+
+  if (format_controls == NULL || *format_controls == '\0')
+    return -1;
+
+  if (format_controls[0] == '(')
+    format_controls++;
+
+  if (*format_controls == '\0')
+    return -1;
+
+  printf("%s\tlength : %zu\n", format_controls, strlen(format_controls));
+
+  size_t format_controls_count = 1;
+
+  size_t format_controls_length = strlen(format_controls);
+
+  if (format_controls_length < 2 ||
+      format_controls[format_controls_length - 1] != ')')
+    return -1;
+
+  for (size_t i = 0; i < format_controls_length - 1; i++) {
+    if (format_controls[i] == ',')
+      format_controls_count++;
+  }
+
+  const char *format_control_start = format_controls;
+
+  for (size_t i = 0; i < format_controls_count; i++) {
+    const char *format_control_end = format_control_start;
+
+    while (*format_control_end != '\0' && *format_control_end != ',') {
+      format_control_end++;
+    }
+
+    size_t control_length = (size_t)(format_control_end - format_control_start);
+
+    if (control_length == 0)
+      return -1;
+
+    char buffer[256];
+    int repetition_count = 1;
+    char format_type;
+    size_t width = 0;
+
+    if (control_length >= sizeof(buffer))
+      return -1;
+
+    memcpy(buffer, format_control_start, control_length);
+
+    buffer[control_length] = '\0';
+
+    size_t position = 0;
+
+    if (buffer[0] >= '0' && buffer[0] <= '9') {
+      repetition_count = atoi(buffer);
+
+      while (buffer[position] >= '0' && buffer[position] <= '9')
+        position++;
+    }
+
+    format_type = buffer[position];
+
+    // switch (format_type) {
+    // case 'b':
+    //   if (repetition_count == 1) {
+    //   }
+    //   break;
+    // default:
+    //   printf("non-binary\n");
+    // }
+
+    printf("Control %zu: %s %d %c\n", control_length, buffer, repetition_count,
+           format_type);
+
+    if (*format_control_end == '\0')
+      break;
+
+    format_control_start = format_control_end + 1;
+  }
+
+  printf("Format controls count %zu\n", format_controls_count);
   *subfield_definitions = definitions;
   *subfield_count = count;
+
+  printf("%s\n", field_definition->format_controls);
 
   return 0;
 }
