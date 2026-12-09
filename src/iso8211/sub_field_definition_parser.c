@@ -27,7 +27,7 @@ int iso8211_parse_subfield_definition(
   }
 
   int isRepeating = (array_descriptor[0] == '*');
-  printf("Repeating : %d\n", isRepeating);
+  // printf("Repeating : %d\n", isRepeating);
 
   size_t count = 1;
   const char *descriptor = array_descriptor;
@@ -46,7 +46,7 @@ int iso8211_parse_subfield_definition(
     }
   }
 
-  printf("count : %zu\n", count);
+  // printf("count : %zu\n", count);
 
   iso8211_subfield_definition *definitions =
       calloc(count, sizeof(iso8211_subfield_definition));
@@ -91,9 +91,9 @@ int iso8211_parse_subfield_definition(
     start = (*end == '!') ? end + 1 : end;
   }
 
-  for (size_t i = 0; i < count; i++) {
-    printf("Subfield [%zu]: %s\n", i, definitions[i].name);
-  }
+  // for (size_t i = 0; i < count; i++) {
+  //   printf("Subfield [%zu]: %s\n", i, definitions[i].name);
+  // }
 
   const char *format_controls = field_definition->format_controls;
 
@@ -106,7 +106,7 @@ int iso8211_parse_subfield_definition(
   if (*format_controls == '\0')
     return -1;
 
-  printf("%s\tlength : %zu\n", format_controls, strlen(format_controls));
+  // printf("%s\tlength : %zu\n", format_controls, strlen(format_controls));
 
   size_t format_controls_count = 1;
 
@@ -123,6 +123,8 @@ int iso8211_parse_subfield_definition(
 
   const char *format_control_start = format_controls;
 
+  size_t receiver_index = 0;
+
   for (size_t i = 0; i < format_controls_count; i++) {
     const char *format_control_end = format_control_start;
 
@@ -136,7 +138,7 @@ int iso8211_parse_subfield_definition(
       return -1;
 
     char buffer[256];
-    int repetition_count = 1;
+    size_t repetition_count = 1;
     char format_type;
     size_t width = 0;
 
@@ -158,17 +160,46 @@ int iso8211_parse_subfield_definition(
 
     format_type = buffer[position];
 
-    // switch (format_type) {
-    // case 'b':
-    //   if (repetition_count == 1) {
-    //   }
-    //   break;
-    // default:
-    //   printf("non-binary\n");
-    // }
+    char *width_string;
+    switch (format_type) {
+    case 'b':
+      if (repetition_count == 1) {
+        width_string = buffer + 1;
+      } else {
+        width_string = buffer + 2;
+      }
+      break;
+    case 'A':
+    case 'R':
+      if (repetition_count == 1) {
+        width_string = buffer + 1;
+      } else {
+        width_string = buffer + 2;
+      }
+      if (*width_string == '(') {
+        width_string++;
+      } else {
+        width_string = "1";
+      }
+      break;
+    }
 
-    printf("Control %zu: %s %d %c\n", control_length, buffer, repetition_count,
-           format_type);
+    width = atoi(width_string);
+
+    // printf("width string : %s\n", width_string);
+    // printf("Control %zu: %s %d %c\n", control_length, buffer,
+    // repetition_count,
+    //        format_type);
+
+    printf("control: %zu\tcontrol length: %zu\tbuffer: %s\trepetition count: "
+           "%zu\tformat type: %c\twidth: %zu\n",
+           i, control_length, buffer, repetition_count, format_type, width);
+
+    for (size_t k = 0; k < repetition_count; k++) {
+      definitions[receiver_index].format_type = format_type;
+      definitions[receiver_index].width = width;
+      receiver_index++;
+    }
 
     if (*format_control_end == '\0')
       break;
@@ -176,11 +207,26 @@ int iso8211_parse_subfield_definition(
     format_control_start = format_control_end + 1;
   }
 
-  printf("Format controls count %zu\n", format_controls_count);
+  // printf("Format controls count %zu\tnames count : %zu\n",
+  //        format_controls_count, count);
   *subfield_definitions = definitions;
   *subfield_count = count;
 
-  printf("%s\n", field_definition->format_controls);
+  // printf("%s\n", field_definition->format_controls);
 
   return 0;
+}
+
+void iso8211_free_subfield_definitions(
+    iso8211_subfield_definition **subfield_definitions, size_t count) {
+  if (subfield_definitions == NULL || *subfield_definitions == NULL) {
+    return;
+  }
+
+  for (size_t i = 0; i < count; i++) {
+    free((*subfield_definitions)[i].name);
+  }
+
+  free(*subfield_definitions);
+  *subfield_definitions = NULL;
 }

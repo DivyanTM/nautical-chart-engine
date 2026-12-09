@@ -99,11 +99,18 @@ int main(void) {
   size_t subfield_count = 0;
 
   int sub_field_defintion_parse_status = iso8211_parse_subfield_definition(
-      &table.definitions[0], &subfield_definitions, &subfield_count);
+      &table.definitions[12], &subfield_definitions, &subfield_count);
   printf("\nSubfield parsing status : %d\n", sub_field_defintion_parse_status);
-
+  if (sub_field_defintion_parse_status == 0) {
+    for (size_t i = 0; i < subfield_count; i++) {
+      iso8211_subfield_definition definition = subfield_definitions[i];
+      printf("name: %s\tformat type : %c \twidth: %zu\n", definition.name,
+             definition.format_type, definition.width);
+    }
+  }
   iso8211_free_ddr(&table);
   iso8211_free_record(&ddr_record);
+  iso8211_free_subfield_definitions(&subfield_definitions, subfield_count);
   free(ddr_raw);
 
   close(file_fd);
