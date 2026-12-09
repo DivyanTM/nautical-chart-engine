@@ -28,7 +28,8 @@ static void print_directory(const iso8211_record *record);
 static void print_field_area(const iso8211_record *record);
 static void
 print_field_definition_table(const iso8211_field_definition_table *table);
-static int process_record(int fd, off_t offset, const char *label);
+static int process_record(int fd, off_t offset, const char *label,
+                          iso8211_record *record);
 
 int main(void) {
   printf("ISO8211 PARSER\n");
@@ -90,7 +91,10 @@ int main(void) {
   /*
    * Parse the first Data Record.
    */
-  if (process_record(file_fd, first_dr_offset, "FIRST DATA RECORD") != 0) {
+  iso8211_record dr_record = {0};
+
+  if (process_record(file_fd, first_dr_offset, "FIRST DATA RECORD",
+                     &dr_record) != 0) {
     close(file_fd);
     return EXIT_FAILURE;
   }
@@ -99,7 +103,7 @@ int main(void) {
   size_t subfield_count = 0;
 
   int sub_field_defintion_parse_status = iso8211_parse_subfield_definition(
-      &table.definitions[12], &subfield_definitions, &subfield_count);
+      &table.definitions[1], &subfield_definitions, &subfield_count);
   printf("\nSubfield parsing status : %d\n", sub_field_defintion_parse_status);
   if (sub_field_defintion_parse_status == 0) {
     for (size_t i = 0; i < subfield_count; i++) {
@@ -111,6 +115,7 @@ int main(void) {
   iso8211_free_ddr(&table);
   iso8211_free_record(&ddr_record);
   iso8211_free_subfield_definitions(&subfield_definitions, subfield_count);
+  iso8211_free_record(&dr_record);
   free(ddr_raw);
 
   close(file_fd);
@@ -267,7 +272,8 @@ print_field_definition_table(const iso8211_field_definition_table *table) {
   printf("\n");
 }
 
-static int process_record(int fd, off_t offset, const char *label) {
+static int process_record(int fd, off_t offset, const char *label,
+                          iso8211_record *record) {
   char *raw_record = NULL;
   size_t record_size = 0;
 
@@ -276,9 +282,7 @@ static int process_record(int fd, off_t offset, const char *label) {
     return -1;
   }
 
-  iso8211_record record = {0};
-
-  if (iso8211_parse_record(raw_record, record_size, &record) != 0) {
+  if (iso8211_parse_record(raw_record, record_size, record) != 0) {
     fprintf(stderr, "Failed to parse %s\n", label);
     free(raw_record);
     return -1;
@@ -286,11 +290,10 @@ static int process_record(int fd, off_t offset, const char *label) {
 
   printf("\n========== %s ==========\n", label);
 
-  print_leader(&record.leader);
-  print_directory(&record);
-  print_field_area(&record);
+  print_leader(&record->leader);
+  print_directory(record);
+  print_field_area(record);
 
-  iso8211_free_record(&record);
   free(raw_record);
 
   return 0;
