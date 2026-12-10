@@ -91,28 +91,49 @@ int main(void) {
     return EXIT_FAILURE;
   }
 
-  // Stage 6: Parse the subfield definitions for a DDR field.
-  iso8211_subfield_definition *subfield_definitions = NULL;
-  size_t subfield_count = 0;
+  // Stage 6: Match each DR field with its DDR definition.
+  for (size_t i = 0; i < dr_record.directory_count; i++) {
+    const char *dr_tag = dr_record.directory[i].tag;
 
-  int sub_field_defintion_parse_status = iso8211_parse_subfield_definition(
-      &table.definitions[1], &subfield_definitions, &subfield_count);
-
-  printf("\nSubfield parsing status : %d\n", sub_field_defintion_parse_status);
-
-  if (sub_field_defintion_parse_status == 0) {
-    for (size_t i = 0; i < subfield_count; i++) {
-      iso8211_subfield_definition definition = subfield_definitions[i];
-
-      printf("name: %s\tformat type : %c \twidth: %zu\n", definition.name,
-             definition.format_type, definition.width);
+    for (size_t j = 0; j < table.count; j++) {
+      if (strcmp(dr_tag, table.definitions[j].tag) == 0) {
+        printf("DR field: %s -> %s\n", dr_tag, table.definitions[j].field_name);
+        break;
+      }
     }
   }
 
-  // Stage 7: Release allocated memory and close the file.
+  // Stage 7: Parse the subfield definitions for a DDR field.
+
+  for (size_t i = 0; i < table.count; i++) {
+    int sub_field_defintion_parse_status =
+        iso8211_parse_subfield_definition(&table.definitions[i]);
+    //
+    // printf("\nSubfield parsing status : %d\n",
+    //        sub_field_defintion_parse_status);
+
+    printf("============= %s - %zu - STATUS [%d] ============\n",
+           table.definitions[i].tag,
+           table.definitions[i].subfield_definition_count,
+           sub_field_defintion_parse_status);
+    if (sub_field_defintion_parse_status == 0) {
+      for (size_t j = 0; j < table.definitions[i].subfield_definition_count;
+           j++) {
+        iso8211_subfield_definition *definition =
+            &table.definitions[i].subfield_definitions[j];
+
+        printf("name: %s\tformat type : %c \twidth: %zu\n", definition->name,
+               definition->format_type, definition->width);
+      }
+    }
+  }
+
+  // Stage 8: Release allocated memory and close the file.
+  for (size_t i = 0; i < table.count; i++) {
+    iso8211_free_subfield_definitions(&table.definitions[i]);
+  }
   iso8211_free_ddr(&table);
   iso8211_free_record(&ddr_record);
-  iso8211_free_subfield_definitions(&subfield_definitions, subfield_count);
   iso8211_free_record(&dr_record);
   free(ddr_raw);
 

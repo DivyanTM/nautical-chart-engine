@@ -8,17 +8,14 @@
 #include "iso8211/sub_field_definition_parser.h"
 
 int iso8211_parse_subfield_definition(
-    const iso8211_field_definition *field_definition,
-    iso8211_subfield_definition **subfield_definitions,
-    size_t *subfield_count) {
-  if (field_definition == NULL || subfield_definitions == NULL ||
-      subfield_count == NULL) {
-    fprintf(stderr, "Invalid inputs\n");
+    iso8211_field_definition *field_definition) {
+  if (field_definition == NULL) {
+    fprintf(stderr, "Invalid input\n");
     return -1;
   }
 
-  *subfield_definitions = NULL;
-  *subfield_count = 0;
+  field_definition->subfield_definitions = NULL;
+  field_definition->subfield_definition_count = 0;
 
   const char *array_descriptor = field_definition->array_descriptor;
 
@@ -160,7 +157,7 @@ int iso8211_parse_subfield_definition(
 
     format_type = buffer[position];
 
-    char *width_string;
+    char *width_string = "";
     switch (format_type) {
     case 'b':
       if (repetition_count == 1) {
@@ -171,6 +168,7 @@ int iso8211_parse_subfield_definition(
       break;
     case 'A':
     case 'R':
+    case 'B':
       if (repetition_count == 1) {
         width_string = buffer + 1;
       } else {
@@ -191,9 +189,10 @@ int iso8211_parse_subfield_definition(
     // repetition_count,
     //        format_type);
 
-    printf("control: %zu\tcontrol length: %zu\tbuffer: %s\trepetition count: "
-           "%zu\tformat type: %c\twidth: %zu\n",
-           i, control_length, buffer, repetition_count, format_type, width);
+    // printf("control: %zu\tcontrol length: %zu\tbuffer: %s\trepetition count:
+    // "
+    //        "%zu\tformat type: %c\twidth: %zu\n",
+    //        i, control_length, buffer, repetition_count, format_type, width);
 
     for (size_t k = 0; k < repetition_count; k++) {
       definitions[receiver_index].format_type = format_type;
@@ -209,8 +208,8 @@ int iso8211_parse_subfield_definition(
 
   // printf("Format controls count %zu\tnames count : %zu\n",
   //        format_controls_count, count);
-  *subfield_definitions = definitions;
-  *subfield_count = count;
+  field_definition->subfield_definitions = definitions;
+  field_definition->subfield_definition_count = count;
 
   // printf("%s\n", field_definition->format_controls);
 
@@ -218,15 +217,19 @@ int iso8211_parse_subfield_definition(
 }
 
 void iso8211_free_subfield_definitions(
-    iso8211_subfield_definition **subfield_definitions, size_t count) {
-  if (subfield_definitions == NULL || *subfield_definitions == NULL) {
+    iso8211_field_definition *field_definition) {
+
+  if (field_definition == NULL ||
+      field_definition->subfield_definitions == NULL) {
     return;
   }
 
-  for (size_t i = 0; i < count; i++) {
-    free((*subfield_definitions)[i].name);
+  for (size_t i = 0; i < field_definition->subfield_definition_count; i++) {
+    free(field_definition->subfield_definitions[i].name);
   }
 
-  free(*subfield_definitions);
-  *subfield_definitions = NULL;
+  free(field_definition->subfield_definitions);
+
+  field_definition->subfield_definitions = NULL;
+  field_definition->subfield_definition_count = 0;
 }
