@@ -128,7 +128,25 @@ int main(void) {
     }
   }
 
-  // Stage 8: Release allocated memory and close the file.
+  // Stage 8: Read DSSI data record
+  for (size_t i = 0; i < dr_record.directory_count; i++) {
+    if (strcmp(dr_record.directory[i].tag, "DSSI") == 0) {
+      size_t position = dr_record.directory[i].field_position;
+      size_t length = dr_record.directory[i].field_length;
+
+      const uint8_t *dssi_data = dr_record.field_area + position;
+      printf("\nDSSI RAW DATA (%zu bytes):\n", length);
+
+      for (size_t j = 0; j < length; j++) {
+        printf("%02X ", dssi_data[j]);
+      }
+
+      printf("\n");
+      break;
+    }
+  }
+
+  // Stage 9: Release allocated memory and close the file.
   for (size_t i = 0; i < table.count; i++) {
     iso8211_free_subfield_definitions(&table.definitions[i]);
   }
